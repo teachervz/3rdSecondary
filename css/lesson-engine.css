@@ -472,7 +472,8 @@ body.idle{cursor:none}
 .sel{outline:3px dashed #8B5CF6;outline-offset:3px}
 
 /* مصمّم الواجهات */
-.dz{flex:1;min-height:0;display:grid;grid-template-columns:300px 360px 1fr;gap:26px;align-items:start}
+.dz{flex:1;min-height:0;display:grid;grid-template-columns:300px 360px 1fr;gap:26px;align-items:stretch}
+.dz-pal{min-height:0;overflow:auto}
 .dz-pal,.dz-props,.dz-mis{padding:12px 16px;display:flex;flex-direction:column;gap:6px}
 .dz h4{margin:0;font-size:21px;color:var(--pd)}.dz h4 small{font-size:15px;color:var(--mut)}
 .dz-add,.dz-node{direction:ltr;text-align:left;font-size:19px;font-weight:800;background:var(--pl2);border:2px solid var(--line);border-radius:12px;padding:6px 12px;color:var(--ink)}
@@ -482,13 +483,16 @@ body.idle{cursor:none}
 .dz-tree{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow:auto}
 .dz-phone{display:flex;justify-content:center}
 .dz-phone .ph{height:600px}
-.dz-right{display:flex;flex-direction:column;gap:16px}
+.dz-right{display:flex;flex-direction:column;gap:12px;min-height:0}
+/* المهام والخصائص داخل حدود الشريحة؛ التمرير داخل كل لوحة (عجلة الفأرة أو السحب باللمس) */
+.dz-mis{flex:none;max-height:52%;overflow:auto}
+.dz-props{flex:1;min-height:0;overflow:auto}
 .dz-props label{display:grid;grid-template-columns:150px 1fr;align-items:center;gap:8px;font-size:16px;font-weight:800;direction:ltr;text-align:left}
 .dz-props label small{display:none}
 .dz-props input,.dz-props select{font:inherit;font-size:16px;padding:3px 8px;border:2px solid var(--line);border-radius:10px;direction:auto;min-width:0}
 .dz-props .btn.sm{font-size:16px;padding:4px 14px;align-self:flex-start}
 .dz-props .chk{display:flex;align-items:center;gap:8px}
-.dz-ml div{font-size:18px;font-weight:700;padding:2px 0;color:var(--mut)}
+.dz-ml div{font-size:17px;font-weight:700;padding:1px 0;color:var(--mut);line-height:1.5}
 .dz-ml div.ok{color:#047857}
 
 /* ترتيب اللبنات */

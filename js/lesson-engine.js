@@ -801,8 +801,8 @@ Object.assign(TYPES, {
         </div>
         <div class="dz-phone rv" style="--i:2"><div class="ph"><div class="ph-bar"><span class="ph-title"></span></div><div class="ph-screen"></div></div></div>
         <div class="dz-right">
-          <div class="dz-mis card rv" style="--i:3"><h4>🎯 المهام</h4><div class="dz-ml"></div></div>
-          <div class="dz-props card rv" style="--i:4"></div>
+          <div class="dz-mis card scrollable rv" style="--i:3"><h4>🎯 المهام</h4><div class="dz-ml"></div></div>
+          <div class="dz-props card scrollable rv" style="--i:4"></div>
         </div>
       </div>`,
     init:(el,d) => {
