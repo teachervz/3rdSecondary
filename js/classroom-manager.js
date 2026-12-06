@@ -231,8 +231,19 @@
   function deleteNote(classId, sid, nid) { var s = student(classId, sid); if (s) { s.notes = s.notes.filter(function (n) { return n.id !== nid; }); save(); } }
 
   /* ---------- grades ---------- */
-  function components() { return data().settings.components; }
+  /* an item named «مجموع…» is a subtotal the app calculates itself, so it is not a mark to enter */
+  function isSumItem(k) { return /مجموع/.test(k.name); }
+  function components() { return data().settings.components.filter(function (k) { return !isSumItem(k); }); }
   function maxTotal() { return components().reduce(function (a, c) { return a + (+c.max || 0); }, 0); }
+  /* two subtotals: coursework (participation, homework, tasks, project…) and exams (any item whose name has «اختبار») */
+  function isExam(k) { return /اختبار|نظري|(^|\s)(ال)?عملي($|\s)/.test(k.name); }
+  function componentGroups() {
+    var comps = components();
+    return [{ key: "work", name: "مجموع الأعمال", comps: comps.filter(function (k) { return !isExam(k); }) },
+            { key: "exam", name: "مجموع الاختبارات", comps: comps.filter(isExam) }]
+      .filter(function (g) { return g.comps.length; })
+      .map(function (g) { g.max = g.comps.reduce(function (a, k) { return a + (+k.max || 0); }, 0); return g; });
+  }
   function rating(pct) {
     if (pct == null) return "";
     var sc = data().settings.scale.slice().sort(function (a, b) { return b.min - a.min; });
@@ -255,7 +266,12 @@
     comps.forEach(function (k) { if (typeof row[k.id] === "number") { total += row[k.id]; filled++; filledMax += +k.max; } });
     /* while marks are still being entered, the percentage is measured against the items entered so far */
     var max = maxTotal(), pct = filledMax ? Math.round(total / filledMax * 1000) / 10 : null;
-    return { values: row, total: Math.round(total * 100) / 100, max: max, filledMax: filledMax, pct: pct, rating: rating(pct), filled: filled, complete: filled === comps.length };
+    var groups = {};
+    componentGroups().forEach(function (gr) {
+      var t = 0, f = 0; gr.comps.forEach(function (k) { if (typeof row[k.id] === "number") { t += row[k.id]; f++; } });
+      groups[gr.key] = { total: Math.round(t * 100) / 100, max: gr.max, filled: f, complete: f === gr.comps.length };
+    });
+    return { values: row, groups: groups, total: Math.round(total * 100) / 100, max: max, filledMax: filledMax, pct: pct, rating: rating(pct), filled: filled, complete: filled === comps.length };
   }
   function fillEmpty(classId, compId, value) {
     var c = cls(classId); if (!c) return 0; var n = 0;
@@ -291,6 +307,10 @@
       var v = rows.map(function (r) { return r.g.values[k.id]; }).filter(function (x) { return typeof x === "number"; });
       return { comp: k, n: v.length, avg: v.length ? Math.round(v.reduce(function (a, b) { return a + b; }, 0) / v.length * 100) / 100 : null };
     });
+    var groupAvg = componentGroups().map(function (gr) {
+      var v = rows.filter(function (r) { return r.g.groups[gr.key].filled; }).map(function (r) { return r.g.groups[gr.key].total; });
+      return { group: gr, avg: v.length ? Math.round(v.reduce(function (a, b) { return a + b; }, 0) / v.length * 100) / 100 : null };
+    });
     var attDays = dates(c.id).length, attTotal = 0, attOk = 0;
     rows.forEach(function (r) { attTotal += r.att.days; attOk += r.att.p + r.att.l + r.att.e; });
     var support = rows.filter(function (r) {
@@ -305,7 +325,7 @@
     var top = rows.filter(function (r) { return r.ev.pos > 0; }).sort(function (a, b) { return b.ev.pos - a.ev.pos; }).slice(0, 5);
     return { cls: c, rows: rows, count: rows.length, graded: graded.length, avg: avg,
       max: graded.length ? Math.max.apply(null, graded) : null, min: graded.length ? Math.min.apply(null, graded) : null,
-      dist: dist, compAvg: compAvg, attDays: attDays, attRate: attTotal ? Math.round(attOk / attTotal * 100) : null,
+      dist: dist, compAvg: compAvg, groupAvg: groupAvg, attDays: attDays, attRate: attTotal ? Math.round(attOk / attTotal * 100) : null,
       support: support, top: top };
   }
 
@@ -314,10 +334,10 @@
     return "﻿" + rows.map(function (r) { return r.map(function (v) { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(","); }).join("\r\n");
   }
   function gradesCSV(classId) {
-    var c = cls(classId); if (!c) return ""; var comps = components();
-    var rows = [["م", "اسم الطالبة"].concat(comps.map(function (k) { return k.name + " (" + k.max + ")"; }), ["المجموع (" + maxTotal() + ")", "النسبة ٪", "التقدير"])];
+    var c = cls(classId); if (!c) return ""; var GR = componentGroups();
+    var rows = [["م", "اسم الطالبة"].concat([].concat.apply([], GR.map(function (gr) { return gr.comps.map(function (k) { return k.name + " (" + k.max + ")"; }).concat([gr.name + " (" + gr.max + ")"]); })), ["المجموع (" + maxTotal() + ")", "النسبة ٪", "التقدير"])];
     c.students.forEach(function (s, i) { var g = gradeRow(c.id, s.id);
-      rows.push([i + 1, s.name].concat(comps.map(function (k) { return g.values[k.id]; }), [g.filled ? g.total : "", g.pct, g.rating])); });
+      rows.push([i + 1, s.name].concat([].concat.apply([], GR.map(function (gr) { var x = g.groups[gr.key]; return gr.comps.map(function (k) { return g.values[k.id]; }).concat([x.filled ? x.total : ""]); })), [g.filled ? g.total : "", g.pct, g.rating])); });
     return csv(rows);
   }
   function attendanceCSV(classId) {
@@ -438,20 +458,23 @@
       cols: [5].concat(withClassCol ? [16] : [], [26], G ? [13] : [], [8, 8, 8, 8, 11, 11, 11, 12, 9, 12, 26, 50]) };
   }
   function gradesSheet(c, name) {
-    var comps = components(), max = maxTotal();
-    var head = ["م", "اسم الطالبة"].concat(comps.map(function (k) { return k.name + " (من " + k.max + ")"; }), ["المجموع (من " + max + ")", "النسبة ٪", "التقدير", "اكتمال الرصد"]);
+    var GR = componentGroups(), max = maxTotal(), flat = function (f) { return [].concat.apply([], GR.map(f)); };
+    var head = ["م", "اسم الطالبة"].concat(flat(function (gr) { return gr.comps.map(function (k) { return k.name + " (من " + k.max + ")"; }).concat([gr.name + " (من " + gr.max + ")"]); }), ["المجموع (من " + max + ")", "النسبة ٪", "التقدير", "اكتمال الرصد"]);
     var h = sheetHeader("أعمال السنة — " + c.name, "الفصل: " + c.name + "     •     عدد الطالبات: " + c.students.length, head.length);
     var rows = h.rows.concat([head.map(function (x) { return { v: x, s: "head" }; })]);
     c.students.forEach(function (s, i) {
       var g = gradeRow(c.id, s.id);
-      rows.push([{ v: i + 1, s: "cell" }, { v: s.name, s: "name" }].concat(comps.map(function (k) { return { v: typeof g.values[k.id] === "number" ? g.values[k.id] : null, s: "num" }; }),
+      rows.push([{ v: i + 1, s: "cell" }, { v: s.name, s: "name" }].concat(flat(function (gr) { var x = g.groups[gr.key];
+          return gr.comps.map(function (k) { return { v: typeof g.values[k.id] === "number" ? g.values[k.id] : null, s: "num" }; }).concat([{ v: x.filled ? x.total : null, s: "total" }]); }),
         [{ v: g.filled ? g.total : null, s: "total" }, { v: g.pct, s: pctStyle(g.pct) }, { v: g.rating || "", s: "cell" }, { v: g.complete ? "مكتمل" : g.filled ? "ناقص" : "لم يُرصد", s: g.complete ? "cell" : "warn" }]));
     });
     var rep = report(c.id);
-    rows.push([{ v: "", s: "total" }, { v: "متوسط الفصل", s: "total" }].concat(rep.compAvg.map(function (x) { return { v: x.avg, s: "total" }; }),
+    var cAvg = {}; rep.compAvg.forEach(function (x) { cAvg[x.comp.id] = x.avg; });
+    rows.push([{ v: "", s: "total" }, { v: "متوسط الفصل", s: "total" }].concat(flat(function (gr, gi) {
+        return gr.comps.map(function (k) { return { v: cAvg[k.id], s: "total" }; }).concat([{ v: rep.groupAvg[gi].avg, s: "total" }]); }),
       [{ v: rep.avg == null ? null : Math.round(rep.avg * max) / 100, s: "total" }, { v: rep.avg, s: "total" }, { v: "", s: "total" }, { v: "", s: "total" }]));
     return { name: name || "أعمال السنة", rows: rows, merges: h.merges, freezeRows: 5, freezeCols: 2,
-      cols: [5, 26].concat(comps.map(function () { return 13; }), [13, 10, 12, 12]) };
+      cols: [5, 26].concat(flat(function (gr) { return gr.comps.map(function () { return 13; }).concat([14]); }), [13, 10, 12, 12]) };
   }
   function attendanceSheet(c, name) {
     var ds = dates(c.id), d = data(), SH = { p: "ح", a: "غ", l: "ت", e: "س" }, ST = { p: "cell", a: "bad", l: "warn", e: "cell" };
@@ -514,7 +537,7 @@
     day: day, mark: mark, markAll: markAll, clearDay: clearDay, dates: dates, attendanceOf: attendanceOf,
     icon: icon, addEvent: addEvent, removeEvent: removeEvent, eventsOf: eventsOf, eventCounts: eventCounts,
     addNote: addNote, deleteNote: deleteNote,
-    components: components, maxTotal: maxTotal, rating: rating, setGrade: setGrade, gradeRow: gradeRow, fillEmpty: fillEmpty,
+    components: components, componentGroups: componentGroups, maxTotal: maxTotal, rating: rating, setGrade: setGrade, gradeRow: gradeRow, fillEmpty: fillEmpty,
     setComponents: setComponents, setIcons: setIcons, setScale: setScale, setAlerts: setAlerts,
     report: report, gradesCSV: gradesCSV, attendanceCSV: attendanceCSV, excelSheets: excelSheets, sheetHeader: sheetHeader,
     strategies: strategies, setStrategies: setStrategies, groupsConfig: groupsConfig, assignGroups: assignGroups,

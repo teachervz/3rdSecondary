@@ -271,22 +271,31 @@
     var v = $("#v-grades"), c = C.cls();
     if (!c) { v.innerHTML = noClass(); return; }
     if (!c.students.length) { v.innerHTML = noStudents(); return; }
-    var comps = C.components(), max = C.maxTotal(), rep = C.report(c.id);
+    var GR = C.componentGroups(), max = C.maxTotal(), rep = C.report(c.id), cAvg = {};
+    rep.compAvg.forEach(function (x) { cAvg[x.comp.id] = x.avg; });
     v.innerHTML =
       '<div class="row no-print" style="margin-bottom:10px"><h2 class="grow">📊 أعمال السنة — ' + esc(c.name) + "</h2>" +
         '<button class="btn sm primary" data-xlsx="class" data-tab="1">📊 تصدير (Excel)</button><button class="btn sm" id="grPrint">🖨️ طباعة</button></div>' +
       '<p class="muted no-print" style="margin-bottom:10px">المجموع من ' + AR(max) + " • يُحسب المجموع والنسبة والتقدير تلقائيًا • ⏳ = لم تُرصد كل البنود بعد، فالنسبة محسوبة من البنود المرصودة فقط • عدّلي البنود من «⚙️ الإعدادات» حسب توزيع الدرجات المعتمد.</p>" +
       '<div class="tbl-wrap"><table class="gr"><thead><tr><th>م</th><th class="nm">اسم الطالبة</th>' +
-        comps.map(function (k) { return "<th>" + esc(k.name) + "<small>من " + AR(k.max) + '</small><button class="fill no-print" data-fill="' + k.id + '" title="تعبئة الخانات الفارغة بالدرجة الكاملة">ملء الفارغ</button></th>'; }).join("") +
+        GR.map(function (gr) { return gr.comps.map(function (k) { return "<th>" + esc(k.name) + "<small>من " + AR(k.max) + '</small><button class="fill no-print" data-fill="' + k.id + '" title="تعبئة الخانات الفارغة بالدرجة الكاملة">ملء الفارغ</button></th>'; }).join("") +
+          '<th class="sub">' + esc(gr.name) + "<small>من " + AR(gr.max) + "</small></th>"; }).join("") +
         "<th>المجموع<small>من " + AR(max) + "</small></th><th>النسبة</th><th>التقدير</th></tr></thead><tbody>" +
         c.students.map(function (s, i) {
           var g = C.gradeRow(c.id, s.id);
           return '<tr data-sid="' + s.id + '"><td>' + AR(i + 1) + '</td><td class="nm">' + esc(s.name) + "</td>" +
-            comps.map(function (k) { var val = g.values[k.id]; return '<td><input inputmode="decimal" data-comp="' + k.id + '" data-max="' + k.max + '" value="' + (typeof val === "number" ? val : "") + '" aria-label="' + esc(s.name + " — " + k.name) + '"></td>'; }).join("") +
-            '<td class="tot">' + totCell(g) + "</td><td>" + (g.pct == null ? "—" : AR(g.pct) + "٪") + "</td><td>" + rtBadge(g) + "</td></tr>";
+            GR.map(function (gr) { return gr.comps.map(function (k) { var val = g.values[k.id]; return '<td><input inputmode="decimal" data-comp="' + k.id + '" data-max="' + k.max + '" value="' + (typeof val === "number" ? val : "") + '" aria-label="' + esc(s.name + " — " + k.name) + '"></td>'; }).join("") +
+              '<td class="sub" data-grp="' + gr.key + '">' + subCell(g.groups[gr.key]) + "</td>"; }).join("") +
+            '<td class="tot">' + totCell(g) + '</td><td class="pct">' + (g.pct == null ? "—" : AR(g.pct) + "٪") + '</td><td class="rtc">' + rtBadge(g) + "</td></tr>";
         }).join("") + "</tbody>" +
-        '<tfoot><tr><td></td><td class="nm">متوسط الفصل</td>' + rep.compAvg.map(function (x) { return "<td>" + (x.avg == null ? "—" : AR(x.avg)) + "</td>"; }).join("") +
+        '<tfoot><tr><td></td><td class="nm">متوسط الفصل</td>' + GR.map(function (gr, gi) {
+          return gr.comps.map(function (k) { var a = cAvg[k.id]; return "<td>" + (a == null ? "—" : AR(a)) + "</td>"; }).join("") +
+            '<td class="sub">' + (rep.groupAvg[gi].avg == null ? "—" : AR(rep.groupAvg[gi].avg)) + "</td>"; }).join("") +
         "<td>" + (rep.avg == null ? "—" : AR(Math.round(rep.avg * max) / 100)) + "</td><td>" + (rep.avg == null ? "—" : AR(rep.avg) + "٪") + "</td><td></td></tr></tfoot></table></div>";
+  }
+  function subCell(x) {
+    if (!x || !x.filled) return "—";
+    return AR(x.total) + (x.complete ? "" : '<small class="muted" style="display:block;font-size:11px" title="لم تُرصد كل بنود هذا القسم بعد">⏳</small>');
   }
   function totCell(g) {
     if (!g.filled) return "—";
@@ -294,10 +303,11 @@
   }
   function rtBadge(g) { if (!g.rating) return "—"; var low = g.pct != null && g.pct < C.data().settings.alerts.pct; return '<span class="rt' + (low ? " low" : "") + '">' + esc(g.rating) + "</span>"; }
   function updateGradeRow(tr) {
-    var c = C.cls(), g = C.gradeRow(c.id, tr.dataset.sid), tds = tr.children, n = C.components().length;
-    tds[2 + n].innerHTML = totCell(g);
-    tds[3 + n].textContent = g.pct == null ? "—" : AR(g.pct) + "٪";
-    tds[4 + n].innerHTML = rtBadge(g);
+    var c = C.cls(), g = C.gradeRow(c.id, tr.dataset.sid);
+    tr.querySelectorAll("td.sub").forEach(function (td) { td.innerHTML = subCell(g.groups[td.dataset.grp]); });
+    tr.querySelector("td.tot").innerHTML = totCell(g);
+    tr.querySelector("td.pct").textContent = g.pct == null ? "—" : AR(g.pct) + "٪";
+    tr.querySelector("td.rtc").innerHTML = rtBadge(g);
   }
 
   /* ======================= 📈 التقارير ======================= */
@@ -339,7 +349,9 @@
         "<tr><td>نسبة الحضور</td><td>" + (a.rate == null ? "—" : AR(a.rate) + "٪") + "</td></tr>" +
         (a.absentDates.length ? "<tr><td>أيام الغياب</td><td>" + esc(a.absentDates.map(fmtDay).join("، ")) + "</td></tr>" : "") + "</table>" +
       '<table><tr><th>البند</th><th>الدرجة</th></tr>' +
-        C.components().map(function (k) { var x = g.values[k.id]; return "<tr><td>" + esc(k.name) + "</td><td>" + (typeof x === "number" ? AR(x) : "—") + " / " + AR(k.max) + "</td></tr>"; }).join("") +
+        C.componentGroups().map(function (gr) { var t = g.groups[gr.key];
+          return gr.comps.map(function (k) { var x = g.values[k.id]; return "<tr><td>" + esc(k.name) + "</td><td>" + (typeof x === "number" ? AR(x) : "—") + " / " + AR(k.max) + "</td></tr>"; }).join("") +
+            "<tr><th>" + esc(gr.name) + "</th><th>" + (t.filled ? AR(t.total) : "—") + " / " + AR(gr.max) + "</th></tr>"; }).join("") +
         "<tr><th>المجموع</th><th>" + (g.filled ? AR(g.total) : "—") + " / " + AR(g.complete ? g.max : g.filledMax) + (g.pct == null ? "" : " — " + AR(g.pct) + "٪ — " + esc(g.rating)) + (g.filled && !g.complete ? " (⏳ لم تُرصد كل البنود)" : "") + "</th></tr></table>" +
       '<table><tr><th colspan="2">التقييم السريع</th></tr>' +
         C.data().settings.icons.map(function (i) { return "<tr><td>" + esc(i.icon + " " + i.label) + "</td><td>" + AR(cnt.by[i.id] || 0) + "</td></tr>"; }).join("") + "</table>" +
@@ -351,7 +363,7 @@
   /* ======================= ⚙️ الإعدادات ======================= */
   function rSettings() {
     var d = C.data(), p = d.profile || {}, c = C.cls(), s = d.settings;
-    var sumMax = s.components.reduce(function (a, k) { return a + (+k.max || 0); }, 0);
+    var sumMax = C.maxTotal(), grpTxt = C.componentGroups().map(function (g) { return esc(g.name) + ' (من ' + AR(g.max) + ')'; }).join(' + ');
     $("#v-settings").innerHTML =
       '<form class="card sec" id="profForm"><h3>👩‍🏫 بيانات المعلمة</h3><div class="setup" style="margin:0;padding:0;max-width:none"><div class="grid2" style="margin:0 0 10px">' +
         '<label>اسم المعلمة<input name="teacher" required value="' + esc(p.teacher) + '"></label><label>اسم المدرسة<input name="school" value="' + esc(p.school) + '"></label>' +
@@ -372,7 +384,7 @@
       '<div class="card sec"><h3>⚡ أيقونات التقييم السريع</h3><div id="icEd">' + s.icons.map(icRow).join("") + "</div>" +
         '<div class="row"><button class="btn sm" id="icAdd">＋ أيقونة</button><button class="btn sm primary" id="icSave">💾 حفظ الأيقونات</button></div></div>' +
 
-      '<div class="card sec"><h3>📊 بنود أعمال السنة</h3><p class="muted" style="margin-bottom:8px">هذا توزيع مقترح فقط — عدّليه ليطابق توزيع الدرجات المعتمد. المجموع الحالي: <b id="compSum">' + AR(sumMax) + "</b></p>" +
+      '<div class="card sec"><h3>📊 بنود أعمال السنة</h3><p class="muted" style="margin-bottom:8px">هذا توزيع مقترح فقط — عدّليه ليطابق توزيع الدرجات المعتمد. المجموع الحالي: <b id="compSum">' + AR(sumMax) + "</b> = " + grpTxt + "<br>• تُجمع الاختبارات تلقائيًا (أي بند فيه «اختبار» أو «نظري» أو «عملي»)، وباقي البنود تُجمع في «مجموع الأعمال». • لا تحتاجين بندًا للمجموع — أي بند اسمه فيه «مجموع» يُحسب تلقائيًا ولا يُرصد يدويًا.</p>" +
         '<div id="compEd">' + s.components.map(compRow).join("") + "</div>" +
         '<div class="row"><button class="btn sm" id="compAdd">＋ بند</button><button class="btn sm primary" id="compSave">💾 حفظ البنود</button></div></div>' +
 
@@ -567,7 +579,7 @@
     };
     rd.readAsText(f);
   };
-  function updCompSum() { var el = $("#compSum"); if (el) el.textContent = AR($$('#compEd [data-k="max"]').reduce(function (a, i) { return a + (+i.value || 0); }, 0)); }
+  function updCompSum() { var el = $("#compSum"); if (el) el.textContent = AR($$("#compEd .ed-row").reduce(function (a, r) { return /مجموع/.test(r.querySelector('[data-k="name"]').value) ? a : a + (+r.querySelector('[data-k="max"]').value || 0); }, 0)); }
   function printView(id, studentOnly) {
     var v = $("#" + id); v.classList.add("printing");
     var hidden = studentOnly ? $$("#v-reports > :not(#sReport)") : [];

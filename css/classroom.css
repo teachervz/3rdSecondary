@@ -143,6 +143,7 @@ table.gr{border-collapse:separate;border-spacing:0;width:100%;min-width:720px;fo
 .gr td input{width:64px;text-align:center;padding:5px 4px;border-radius:9px;direction:ltr}
 .gr td input.bad{border-color:var(--dt-bad);background:#FFF1F2}
 .gr td.tot{font-weight:900;color:var(--dt-pd)}
+.gr th.sub,.gr td.sub{background:var(--dt-pss);font-weight:900;color:var(--dt-pd)}
 .gr tfoot td{font-weight:900;background:var(--dt-pss);color:var(--dt-muted);position:sticky;bottom:0}
 .gr .fill{font:800 11px/1.3 var(--dt-font);border:1px dashed var(--dt-p2);background:#fff;color:var(--dt-pd);border-radius:8px;padding:1px 6px;cursor:pointer;margin-top:3px}
 .rt{font-size:12.5px;font-weight:900;border-radius:999px;padding:1px 10px;background:var(--dt-ps);color:var(--dt-pd)}
